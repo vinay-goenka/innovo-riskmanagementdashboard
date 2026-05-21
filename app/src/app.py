@@ -1,5 +1,7 @@
 import streamlit as st
 import pandas as pd
+import os
+import json
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
 try:
@@ -7,6 +9,19 @@ try:
     SHAP_AVAILABLE = True
 except ImportError:
     SHAP_AVAILABLE = False
+
+try:
+    from dotenv import load_dotenv
+    import google.generativeai as genai
+    load_dotenv()
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+    if GEMINI_API_KEY:
+        genai.configure(api_key=GEMINI_API_KEY)
+        GEMINI_AVAILABLE = True
+    else:
+        GEMINI_AVAILABLE = False
+except ImportError:
+    GEMINI_AVAILABLE = False
 
 st.set_page_config(page_title="Construction Risk Predictor", page_icon="assets/innovo-logo-bgremoved.png", layout="wide")
 
@@ -165,6 +180,18 @@ div[data-testid="stNumberInput"] input {
     margin-bottom: 8px;
     background: rgba(255, 255, 255, 0.03);
 }
+.ai-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-left: 10px;
+    vertical-align: middle;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -215,6 +242,66 @@ y_cost = df["actual_cost_exposure"]
 cost_regressor = RandomForestRegressor(n_estimators=200, random_state=42)
 cost_regressor.fit(X, y_cost)
 
+
+# AI INTERVENTION GENERATOR
+def generate_ai_interventions(project_state, shap_drivers, risk_pct, delay_days, cost_exposure):
+    """Use Gemini to generate project-specific intervention recommendations."""
+
+    drivers_text = "\n".join([
+        f"- {d['Risk Driver']}: {d['Contribution %']}% contribution, {d['Effect on Risk']} risk"
+        for _, d in shap_drivers.iterrows()
+    ])
+
+    prompt = f"""You are a construction project risk analyst. Generate 3-5 prioritized, actionable interventions for this project.
+
+PROJECT STATE:
+- Predicted delay risk: {risk_pct:.1f}%
+- Predicted delay days: {delay_days}
+- Predicted cost exposure: ${cost_exposure:,}
+- Schedule gap: {project_state['schedule_gap']:.1f}%
+- Labor shortage: {project_state['labor_shortage_pct']:.1f}%
+- Material delay days: {int(project_state['material_delay_days'])}
+- Inspection failures: {int(project_state['inspection_failures'])}
+- Cost pressure: {project_state['cost_pressure']:.1f}
+
+SHAP RISK DRIVERS (ranked by impact):
+{drivers_text}
+
+INSTRUCTIONS:
+1. Focus only on drivers that are INCREASING risk
+2. Prioritize by SHAP contribution magnitude
+3. Each action must be specific, operational, and achievable in 1-2 weeks
+4. Reference the actual numbers from the project state
+5. Briefly justify why each action matters
+
+Return ONLY valid JSON in this exact format (no markdown, no commentary):
+[
+  {{
+    "priority": 1,
+    "driver": "Driver Name",
+    "action": "Specific action with concrete numbers and reasoning",
+    "target": "Quantified target outcome"
+  }}
+]"""
+
+    try:
+        model_genai = genai.GenerativeModel("gemini-2.0-flash-exp")
+        response = model_genai.generate_content(prompt)
+
+        # Clean up response: strip markdown fences if present
+        text = response.text.strip()
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:]
+            text = text.strip()
+
+        interventions = json.loads(text)
+        return interventions, None
+    except Exception as e:
+        return None, str(e)
+
+
 st.divider()
 
 # LAYOUT: INPUTS (LEFT) + PREDICTION (RIGHT)
@@ -233,8 +320,8 @@ with left:
         material_delay_days = st.number_input("Material Delay Days", 0, 365, 7)
 
     with c2:
-        labor_planned = st.number_input("Planned Labor", 1, 1000, 120)
-        labor_actual = st.number_input("Actual Labor", 0, 1000, 92)
+        labor_planned = st.number_input("Planned Labor", 1, 2000, 120)
+        labor_actual = st.number_input("Actual Labor", 0, 2000, 92)
         inspection_failures = st.number_input("Inspection Failures", 0, 20, 1)
 
     predict_button = st.button("Predict Delay Risk", use_container_width=True)
@@ -439,8 +526,22 @@ for i in range(1, min(4, len(top_drivers) + 1)):
     })
 
 
-# RECOMMENDED INTERVENTION (rule-based for now)
+# AI-GENERATED INTERVENTIONS (with rule-based fallback)
 
+ai_interventions = None
+ai_error = None
+
+if GEMINI_AVAILABLE and not shap_df.empty:
+    with st.spinner("Generating AI recommendations..."):
+        ai_interventions, ai_error = generate_ai_interventions(
+            project_state=new_project.iloc[0].to_dict(),
+            shap_drivers=shap_df,
+            risk_pct=risk,
+            delay_days=estimated_delay_days,
+            cost_exposure=estimated_cost_exposure
+        )
+
+# Rule-based fallback
 recommended_actions = []
 
 if schedule_gap > 10:
@@ -465,22 +566,47 @@ if len(recommended_actions) == 0:
 
 
 # RENDER: RECOMMENDED INTERVENTION
-st.subheader("Recommended Intervention")
-
-st.markdown("""
-<div class="section-card">
-    <div class="card-title">Priority Actions</div>
-    <div class="card-detail">Recommended actions are generated from the project's strongest operational risk signals.</div>
-</div>
-""", unsafe_allow_html=True)
-
-for index, action in enumerate(recommended_actions, start=1):
-    st.markdown(f"""
-    <div class="action-row">
-        <div class="action-number">{index}</div>
-        <div class="action-text">{action}</div>
+if ai_interventions:
+    st.markdown('<h3>Recommended Intervention <span class="ai-badge">AI-POWERED</span></h3>', unsafe_allow_html=True)
+    st.markdown("""
+    <div class="section-card">
+        <div class="card-title">Priority Actions</div>
+        <div class="card-detail">Recommendations are generated by Gemini, prioritized by SHAP risk-driver impact and tailored to this project's specific signals.</div>
     </div>
     """, unsafe_allow_html=True)
+
+    for item in ai_interventions:
+        st.markdown(f"""
+        <div class="action-row">
+            <div class="action-number">{item['priority']}</div>
+            <div class="action-text">
+                <b style="color: #93c5fd;">{item['driver']}</b><br>
+                {item['action']}<br>
+                <span style="color: #9ca3af; font-size: 13px; font-style: italic;">Target: {item['target']}</span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+else:
+    st.subheader("Recommended Intervention")
+    st.markdown("""
+    <div class="section-card">
+        <div class="card-title">Priority Actions</div>
+        <div class="card-detail">Recommended actions are generated from the project's strongest operational risk signals.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    if ai_error:
+        st.caption(f"Note: AI recommendations unavailable ({ai_error}). Showing rule-based fallback.")
+    elif not GEMINI_AVAILABLE:
+        st.caption("Note: Gemini API key not configured. Showing rule-based fallback.")
+
+    for index, action in enumerate(recommended_actions, start=1):
+        st.markdown(f"""
+        <div class="action-row">
+            <div class="action-number">{index}</div>
+            <div class="action-text">{action}</div>
+        </div>
+        """, unsafe_allow_html=True)
 
 
 # RENDER: SHAP-PRIORITIZED SCENARIO SIMULATION
