@@ -252,7 +252,7 @@ def generate_ai_interventions(project_state, shap_drivers, risk_pct, delay_days,
         for _, d in shap_drivers.iterrows()
     ])
 
-    prompt = f"""You are a construction project risk analyst. Generate 3-5 prioritized, actionable interventions for this project.
+    prompt = f"""You are a construction project delay risk analyst. Generate 3-5 prioritized, actionable interventions for this project.
 
 PROJECT STATE:
 - Predicted delay risk: {risk_pct:.1f}%
@@ -285,7 +285,7 @@ Return ONLY valid JSON in this exact format (no markdown, no commentary):
 ]"""
 
     try:
-        model_genai = genai.GenerativeModel("gemini-2.0-flash-exp")
+        model_genai = genai.GenerativeModel("gemini-2.5-flash")
         response = model_genai.generate_content(prompt)
 
         # Clean up response: strip markdown fences if present
@@ -314,9 +314,9 @@ with left:
     c1, c2 = st.columns(2)
 
     with c1:
-        planned_progress = st.number_input("Planned Progress (%)", 0, 100, 55)
-        actual_progress = st.number_input("Actual Progress (%)", 0, 100, 43)
-        budget_used = st.number_input("Budget Used (%)", 0, 100, 58)
+        planned_progress = st.number_input("Planned Progress (%)", 0.0, 100.0, 55.0, step=0.1)
+        actual_progress = st.number_input("Actual Progress (%)", 0.0, 100.0, 43.0, step=0.1)
+        budget_used = st.number_input("Budget Used (%)", 0.0, 100.0, 58.0, step=0.1)
         material_delay_days = st.number_input("Material Delay Days", 0, 365, 7)
 
     with c2:
