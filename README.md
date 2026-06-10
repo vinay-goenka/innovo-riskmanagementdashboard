@@ -29,8 +29,9 @@ The system combines three machine learning models with explainable AI:
 | Random Forest **Regressor** (×2) | Predicts delay duration and cost exposure |
 | SHAP | Explains which factors drive each prediction |
 | Rule-based scenario engine | Uses SHAP to prioritize which drivers to fix first |
+| Gemini API Integration | Uses Gemini's AI model to provide recommended interventions |
 
-The classifier outputs a risk percentage. SHAP then breaks that prediction down into per-feature contributions, showing whether each driver is currently increasing or decreasing risk. The scenario simulator uses those rankings to give progressive interventions (fix the top driver, fix the top two, fix the top three) and re-runs the classifier to estimate the resulting risk reduction.
+The classifier outputs a risk percentage. SHAP then breaks that prediction down into per-feature contributions, showing whether each driver is currently increasing or decreasing risk. The scenario simulator uses those rankings to give progressive interventions (fix the top driver, fix the top two, fix the top three) and re-runs the classifier to estimate the resulting risk reduction. The AI model then uses the SHAP provided driver impacts to provide interventions to mitigate the risk percentage.
 
 ---
 
@@ -41,6 +42,7 @@ The classifier outputs a risk percentage. SHAP then breaks that prediction down 
 - **scikit-learn** — Random Forest classifier and regressor models
 - **SHAP** — explainable AI for driver attribution
 - **pandas / numpy** — data handling and feature engineering
+- **Gemini AI** - AI for interventions
 
 ---
 
