@@ -61,11 +61,22 @@ The classifier outputs a risk percentage. SHAP then breaks that prediction down 
 
 ## Running Locally
 
-```bash
-# Install dependencies
-pip install streamlit pandas scikit-learn shap numpy
+### Install dependencies
 
-# Launch the dashboard
+```bash
+pip install streamlit pandas scikit-learn shap numpy google-generativeai python-dotenv
+```
+
+### Set up Gemini API key (optional, enables AI recommendations)
+
+Create a `.env` file in the project root with:
+GEMINI_API_KEY=your_key_here
+
+Get a free key at [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey). Without this, the dashboard falls back to a rule-based recommendation engine.
+
+### Launch the dashboard
+
+```bash
 streamlit run app.py
 ```
 
