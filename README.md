@@ -86,4 +86,4 @@ The dashboard opens in your browser at `http://localhost:8501`.
 
 ## Note on Data
 
-The dashboard uses real project signals, as mentioned above, but the delay-day and cost-exposure outcomes were generated synthetically for this prototype. The system is built to plug into real historical project data once it's available.
+The training dataset is fully synthetic: both the operational inputs and the delay/cost outcome labels were generated for this prototype. The inputs are designed to mirror the types of signals a real construction project would track (schedule progress, labor levels, material delays, inspection outcomes, budget utilization), and the outcomes were generated via a weighted formula calibrated on construction industry intuition. The architecture is built to plug into real historical project data once it's available — at which point the model would retrain on actual outcomes and the synthetic weights would no longer matter.
